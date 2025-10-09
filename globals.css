@@ -1,0 +1,25 @@
+/* app/globals.css */
+
+/* This single @import is the standard for Tailwind CSS v4 integration. */
+@import "tailwindcss";
+
+/* Add custom CSS variables or global styles below the import. 
+This base layer is commonly used for setting up global variables 
+for things like dark mode or design tokens.
+*/
+@layer base {
+  :root {
+    --background: 0 0% 100%; /* White */
+    --foreground: 222.2 84% 4.9%; /* Near-black */
+  }
+
+  .dark {
+    --background: 222.2 84% 4.9%; /* Near-black */
+    --foreground: 0 0% 98%; /* Near-white */
+  }
+
+  body {
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+  }
+}
