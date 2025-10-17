@@ -1,0 +1,42 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="260"
+  height="48"
+  viewBox="0 0 260 48"
+  fill="none"
+>
+  <!-- Icon: Phone receiver with a "calendar" badge -->
+  <g>
+    <rect x="4" y="9" width="36" height="36" rx="9" fill="#2563eb"/>
+    <rect x="11" y="16" width="22" height="22" rx="5" fill="#fff"/>
+    <path
+      d="M19 31 a4 4 0 0 0 8 0"
+      stroke="#2563eb"
+      stroke-width="2.5"
+      fill="none"
+    />
+    <rect x="16" y="21" width="4" height="2" rx="1" fill="#82aaff"/>
+    <rect x="26" y="21" width="4" height="2" rx="1" fill="#82aaff"/>
+    <rect x="20" y="24" width="8" height="2.1" rx="1" fill="#2563eb" />
+    <circle cx="33" cy="15" r="2" fill="#facc15"/>
+  </g>
+  <!-- Brand name: More spacing, no overlap -->
+  <text
+    x="54"
+    y="32"
+    font-family="Segoe UI, Arial, sans-serif"
+    font-size="26"
+    font-weight="bold"
+    fill="#2563eb"
+    letter-spacing="1"
+    >Phone</text>
+  <text
+    x="154"
+    y="32"
+    font-family="Segoe UI, Arial, sans-serif"
+    font-size="26"
+    font-weight="bold"
+    fill="#facc15"
+    letter-spacing="1"
+    >Friday</text>
+</svg>
