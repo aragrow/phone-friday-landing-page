@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import AuthorizedLayout from '@/components/backend/AuthorizedLayout';
+import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
+import { FaTrashAlt } from 'react-icons/fa';
 
 function getBalanceColor(amount: number) {
-  if (amount < 5) return "bg-red-700 text-white border-red-900";
-  if (amount < 15) return "bg-yellow-300 text-gray-900 border-yellow-500";
-  return "bg-green-600 text-white border-green-900";
+  if (amount < 5) return 'bg-red-700 text-white border-red-900';
+  if (amount < 15) return 'bg-yellow-300 text-gray-900 border-yellow-500';
+  return 'bg-green-600 text-white border-green-900';
 }
 
 enum TabType {
@@ -15,7 +17,6 @@ enum TabType {
 
 export default function SettingsPage() {
   const [tab, setTab] = useState<TabType>(TabType.Numbers);
-
   const [businessNumbers, setBusinessNumbers] = useState<any[]>([]);
   const [callFlows, setCallFlows] = useState<any[]>([]);
   const [ringGroups, setRingGroups] = useState<any[]>([]);
@@ -23,7 +24,6 @@ export default function SettingsPage() {
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [session, setSession] = useState<any>(null);
 
-  // Add/edit/dialog state (unchanged)
   const [showAddNumber, setShowAddNumber] = useState(false);
   const [newNumber, setNewNumber] = useState('');
   const [showAddFlow, setShowAddFlow] = useState(false);
@@ -33,16 +33,12 @@ export default function SettingsPage() {
     import('./login').then(({ getSessionUser }) => {
       const s = getSessionUser?.();
       if (!s) {
-        // Fallback for dev/demo/test
-        console.warn('Session not loaded; using dummy.');
-        setSession({ name: "Demo User", email: "demo@example.com" });
+        setSession({ name: 'Demo User', email: 'demo@example.com' });
       } else {
         setSession(s);
       }
-    }).catch((err) => {
-      console.error("Login import error:", err);
-      // Fallback session
-      setSession({ name: "Demo User", email: "demo@example.com" });
+    }).catch(err => {
+      setSession({ name: 'Demo User', email: 'demo@example.com' });
     });
   }, []);
 
@@ -52,17 +48,12 @@ export default function SettingsPage() {
       setFetchError(null);
       try {
         const res = await fetch('/api/settings', { method: 'GET' });
-        if (!res.ok) {
-          console.error('API settings error:', res.status, res.statusText);
-          throw new Error(`Failed to load data: ${res.statusText}`);
-        }
+        if (!res.ok) throw new Error(`Failed to load data: ${res.statusText}`);
         const data = await res.json();
-        console.log("Received /api/settings data:", data);
         setBusinessNumbers(data.businessNumbers || []);
         setCallFlows(data.flowCalls || []);
         setRingGroups(data.ringGroup || []);
       } catch (err: any) {
-        console.error("API settings fetch error:", err);
         setBusinessNumbers([]);
         setCallFlows([]);
         setRingGroups([]);
@@ -73,38 +64,63 @@ export default function SettingsPage() {
     fetchData();
   }, []);
 
-  // Numbers CRUD
   function handleAddNumber() {
     const trimmed = newNumber.trim();
     if (!trimmed) return;
-    setBusinessNumbers([
-      ...businessNumbers, 
-      { number: trimmed, balance: 0 }
-    ]);
+    setBusinessNumbers([...businessNumbers, { number: trimmed, balance: 0 }]);
     setNewNumber('');
     setShowAddNumber(false);
   }
   function handleDeleteNumber(number: string) {
     setBusinessNumbers(businessNumbers.filter(n => n.number !== number));
-    console.log("Deleted number:", number);
   }
-
   function handleAddFlow() {
     window.alert('Demo: Implement flow builder in production!');
     setShowAddFlow(false);
   }
   function handleDeleteFlow(id: string) {
     setCallFlows(callFlows.filter(f => f.id !== id));
-    console.log("Deleted flow:", id);
   }
-
   function handleAddRing() {
     window.alert('Demo: Implement ring group UI in production!');
     setShowAddRing(false);
   }
   function handleDeleteRing(id: string) {
     setRingGroups(ringGroups.filter(g => g.id !== id));
-    console.log("Deleted ring group:", id);
+  }
+  function handleDeleteAssignedNumber(flowId: string, idx: number) {
+    setCallFlows(callFlows.map(flow =>
+      flow.id === flowId
+        ? { ...flow, assignedNumbers: flow.assignedNumbers.filter((_, i) => i !== idx) }
+        : flow
+    ));
+  }
+  function handleDeleteAssignedNumberFromGroup(groupId: string, idx: number) {
+    setRingGroups(ringGroups.map(group =>
+      group.id === groupId
+        ? { ...group, assignedNumbers: group.assignedNumbers.filter((_, i) => i !== idx) }
+        : group
+    ));
+  }
+  function onFlowDragEnd(result: any, flowId: string) {
+    if (!result.destination) return;
+    setCallFlows(callFlows.map(flow => {
+      if (flow.id !== flowId) return flow;
+      const items = Array.from(flow.assignedNumbers);
+      const [removed] = items.splice(result.source.index, 1);
+      items.splice(result.destination.index, 0, removed);
+      return { ...flow, assignedNumbers: items };
+    }));
+  }
+  function onRingDragEnd(result: any, groupId: string) {
+    if (!result.destination) return;
+    setRingGroups(ringGroups.map(group => {
+      if (group.id !== groupId) return group;
+      const items = Array.from(group.assignedNumbers);
+      const [removed] = items.splice(result.source.index, 1);
+      items.splice(result.destination.index, 0, removed);
+      return { ...group, assignedNumbers: items };
+    }));
   }
 
   function renderTabContent() {
@@ -114,14 +130,14 @@ export default function SettingsPage() {
       case TabType.Numbers:
         return (
           <>
-            <button 
+            <button
               className="bg-blue-500 text-white px-4 py-2 rounded-full font-semibold mb-4"
               onClick={() => setShowAddNumber(true)}
             >
               Request New Number
             </button>
             {showAddNumber && (
-              <div className='bg-white border rounded px-3 py-3 mb-4 flex items-center gap-2'>
+              <div className="bg-white border rounded px-3 py-3 mb-4 flex items-center gap-2">
                 <input
                   className="px-3 py-2 border rounded font-mono mr-2"
                   placeholder="New Number"
@@ -150,7 +166,9 @@ export default function SettingsPage() {
                       </span>
                     </td>
                     <td className="p-3">
-                      <button onClick={() => handleDeleteNumber(n.number)} className="bg-red-600 text-white rounded px-3 py-1">Delete</button>
+                      <button onClick={() => handleDeleteNumber(n.number)} className="bg-red-600 text-white rounded px-3 py-1">
+                        <FaTrashAlt />
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -161,7 +179,7 @@ export default function SettingsPage() {
       case TabType.FlowCalls:
         return (
           <>
-            <button 
+            <button
               className="bg-green-600 text-white px-4 py-2 rounded-full font-semibold mb-4"
               onClick={() => setShowAddFlow(true)}
             >
@@ -174,35 +192,69 @@ export default function SettingsPage() {
                 <button className="bg-gray-300 px-3 py-1 rounded" onClick={() => setShowAddFlow(false)}>Cancel</button>
               </div>
             )}
-            <ul>
-              {(callFlows || []).map(f => (
-                <li key={f.id} className="mb-2 p-3 border rounded bg-white shadow flex flex-col sm:flex-row sm:items-center justify-between">
-                  <div>
-                    <span className="font-semibold text-gray-800">{f.name ?? "Unnamed"}</span>
-                    <div className="flex flex-wrap gap-1 mt-2">
-                      {(f.assignedNumbers || []).map(num => (
-                        <span
-                          key={num}
-                          className="inline-block px-2 py-1 rounded bg-blue-100 text-blue-700 font-mono text-xs border border-blue-200"
-                        >
-                          {num}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="mt-2 sm:mt-0">
-                    <button className="bg-yellow-400 text-black px-3 py-1 rounded mr-2">Edit</button>
-                    <button onClick={() => handleDeleteFlow(f.id)} className="bg-red-600 text-white px-3 py-1 rounded">Delete</button>
-                  </div>
-                </li>
-              ))}
-            </ul>
+            {callFlows.map(flow => (
+              <div key={flow.id} className="mb-2 p-3 border rounded bg-white shadow">
+                <div className="font-semibold text-gray-800 mb-2">{flow.name ?? "Unnamed"}</div>
+                <DragDropContext onDragEnd={result => onFlowDragEnd(result, flow.id)}>
+                  <Droppable droppableId={flow.id} direction="horizontal">
+                    {(provided) => (
+                      <div
+                        ref={provided.innerRef}
+                        {...provided.droppableProps}
+                        className="flex flex-row gap-3 min-h-[40px] items-center py-2"
+                        style={{ minHeight: 48 }}
+                      >
+                        {(flow.assignedNumbers || []).map((num, idx) => (
+                          <Draggable key={num + flow.id} draggableId={num + flow.id} index={idx}>
+                            {(providedDraggable, snapshot) => (
+                              <div
+                                ref={providedDraggable.innerRef}
+                                {...providedDraggable.draggableProps}
+                                className={
+                                  "inline-flex items-center font-mono text-xs border px-4 py-2 rounded transition-all duration-200 select-none " +
+                                  (snapshot.isDragging
+                                    ? "bg-yellow-200 text-yellow-900 border-yellow-700 shadow-lg"
+                                    : "bg-blue-100 text-blue-700 border-blue-200"
+                                  )
+                                }
+                                style={{
+                                  minWidth: 90,
+                                  ...providedDraggable.draggableProps.style,
+                                }}
+                              >
+                                <span
+                                  {...providedDraggable.dragHandleProps}
+                                  className="cursor-grab"
+                                >
+                                  {num}
+                                </span>
+                                <button
+                                  className="ml-2 text-red-500 hover:text-red-700"
+                                  title="Delete"
+                                  onClick={e => {
+                                    e.stopPropagation();
+                                    handleDeleteAssignedNumber(flow.id, idx);
+                                  }}
+                                >
+                                  <FaTrashAlt />
+                                </button>
+                              </div>
+                            )}
+                          </Draggable>
+                        ))}
+                        {provided.placeholder}
+                      </div>
+                    )}
+                  </Droppable>
+                </DragDropContext>
+              </div>
+            ))}
           </>
         );
       case TabType.RingGroups:
         return (
           <>
-            <button 
+            <button
               className="bg-purple-600 text-white px-4 py-2 rounded-full font-semibold mb-4"
               onClick={() => setShowAddRing(true)}
             >
@@ -215,29 +267,63 @@ export default function SettingsPage() {
                 <button className="bg-gray-300 px-3 py-1 rounded" onClick={() => setShowAddRing(false)}>Cancel</button>
               </div>
             )}
-            <ul>
-              {(ringGroups || []).map(g => (
-                <li key={g.id} className="mb-2 p-3 border rounded bg-white shadow flex flex-col sm:flex-row sm:items-center justify-between">
-                  <div>
-                    <span className="font-semibold text-gray-800">{g.name ?? "Unnamed"}</span>
-                    <div className="flex flex-wrap gap-1 mt-2">
-                      {(g.assignedNumbers || []).map(num => (
-                        <span
-                          key={num}
-                          className="inline-block px-2 py-1 rounded bg-purple-100 text-purple-700 font-mono text-xs border border-purple-300"
-                        >
-                          {num}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="mt-2 sm:mt-0">
-                    <button className="bg-yellow-400 text-black px-3 py-1 rounded mr-2">Edit</button>
-                    <button onClick={() => handleDeleteRing(g.id)} className="bg-red-600 text-white px-3 py-1 rounded">Delete</button>
-                  </div>
-                </li>
-              ))}
-            </ul>
+            {ringGroups.map(group => (
+              <div key={group.id} className="mb-2 p-3 border rounded bg-white shadow">
+                <div className="font-semibold text-gray-800 mb-2">{group.name ?? "Unnamed"}</div>
+                <DragDropContext onDragEnd={result => onRingDragEnd(result, group.id)}>
+                  <Droppable droppableId={group.id} direction="horizontal">
+                    {(provided) => (
+                      <div
+                        ref={provided.innerRef}
+                        {...provided.droppableProps}
+                        className="flex flex-row gap-3 min-h-[40px] items-center py-2"
+                        style={{ minHeight: 48 }}
+                      >
+                        {(group.assignedNumbers || []).map((num, idx) => (
+                          <Draggable key={num + group.id} draggableId={num + group.id} index={idx}>
+                            {(providedDraggable, snapshot) => (
+                              <div
+                                ref={providedDraggable.innerRef}
+                                {...providedDraggable.draggableProps}
+                                className={
+                                  "inline-flex items-center font-mono text-xs border px-4 py-2 rounded transition-all duration-200 select-none " +
+                                  (snapshot.isDragging
+                                    ? "bg-yellow-200 text-yellow-900 border-yellow-700 shadow-lg"
+                                    : "bg-purple-100 text-purple-700 border-purple-300"
+                                  )
+                                }
+                                style={{
+                                  minWidth: 90,
+                                  ...providedDraggable.draggableProps.style,
+                                }}
+                              >
+                                <span
+                                  {...providedDraggable.dragHandleProps}
+                                  className="cursor-grab"
+                                >
+                                  {num}
+                                </span>
+                                <button
+                                  className="ml-2 text-red-500 hover:text-red-700"
+                                  title="Delete"
+                                  onClick={e => {
+                                    e.stopPropagation();
+                                    handleDeleteAssignedNumberFromGroup(group.id, idx);
+                                  }}
+                                >
+                                  <FaTrashAlt />
+                                </button>
+                              </div>
+                            )}
+                          </Draggable>
+                        ))}
+                        {provided.placeholder}
+                      </div>
+                    )}
+                  </Droppable>
+                </DragDropContext>
+              </div>
+            ))}
           </>
         );
       default:
@@ -245,7 +331,12 @@ export default function SettingsPage() {
     }
   }
 
-  if (!session) return <div className="p-10 text-center font-semibold text-gray-700">Session not found. Is login working?</div>;
+  if (!session)
+    return (
+      <div className="p-10 text-center font-semibold text-gray-700">
+        Session not found. Is login working?
+      </div>
+    );
 
   const balanceLegend = [
     { color: "bg-red-700 border-red-900", label: "< $5 Low", text: "text-white" },
@@ -258,7 +349,9 @@ export default function SettingsPage() {
       <main className="max-w-5xl mx-auto pt-8 px-4">
         <section className="mb-8 rounded-xl bg-white/80 shadow-lg border border-gray-100 p-7 flex flex-col md:flex-row items-center md:items-start md:justify-between gap-4">
           <div>
-            <h1 className="text-2xl md:text-3xl font-bold text-gray-800 mb-2">Settings for {session.name}</h1>
+            <h1 className="text-2xl md:text-3xl font-bold text-gray-800 mb-2">
+              Settings for {session.name}
+            </h1>
             <p className="text-base text-gray-600">
               Client Email:&nbsp;
               <span className="font-mono bg-blue-50 text-blue-700 rounded px-2 py-1">{session.email}</span>
