@@ -1,9 +1,23 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 
 export default function Header() {
+  // Update time every second
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const interval = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  // Format time as hh:mm:ss AM/PM
+  const formattedTime = now.toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit'
+  });
+
   return (
     <header className="bg-white h-20 px-6 md:px-12 flex items-center border-b border-gray-200 shadow-sm fixed top-0 w-full z-30">
-      <div className="flex items-center">
+      <div className="flex items-center flex-1 min-w-0">
         <span className="mr-4">
           <svg xmlns="http://www.w3.org/2000/svg" width="38" height="38" viewBox="0 0 60 48" aria-label="Logo" fill="none">
             <g>
@@ -19,6 +33,10 @@ export default function Header() {
         </span>
         <span className="font-bold text-xl md:text-2xl text-gray-900 tracking-wide">Phone</span>
         <span className="font-bold text-xl md:text-2xl ml-2 tracking-wide" style={{ color: '#2563eb' }}>Friday</span>
+      </div>
+      <div className="flex flex-col items-end justify-center ml-8">
+        <span className="text-sm text-gray-800 font-semibold leading-tight">John Doe</span>
+        <span className="text-xs text-gray-500 leading-tight">{formattedTime}</span>
       </div>
     </header>
   );
