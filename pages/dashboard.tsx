@@ -1,37 +1,26 @@
 import React, { useEffect, useState } from 'react';
-import { useRouter } from 'next/router';
-import { getSessionUser, clearSessionUser } from './login';
+import AuthorizedLayout from '../components/backend/AuthorizedLayout';
+import { FaCreditCard, FaExchangeAlt } from "react-icons/fa"
 
-const navLinks = [
-  { name: "Profile", href: "#" },
-  { name: "Settings", href: "#" },
-  { name: "Replenish Balance", href: "/fundnumber" },
-  { name: "Call Logs", href: "#" },
-  { name: "Support", href: "#" }
-];
-
+// Dashboard-specific utility
 function getBalanceColor(amount: number) {
-  if (amount < 5) return "bg-red-500 text-white";
-  if (amount < 15) return "bg-yellow-400 text-blue-900";
-  return "bg-green-500 text-white";
+  if (amount < 5) return "bg-red-700 text-white border-red-900";
+  if (amount < 15) return "bg-yellow-300 text-gray-900 border-yellow-500";
+  return "bg-green-600 text-white border-green-900";
 }
 
 export default function DashboardPage() {
-  const router = useRouter();
-  const [session, setSession] = useState<any>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [businessNumbers, setBusinessNumbers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
+  const [session, setSession] = useState<any>(null);
 
   useEffect(() => {
-    const user = getSessionUser();
-    if (!user) {
-      router.replace('/login');
-    } else {
-      setSession(user);
-    }
-  }, [router]);
+    // Get session one time after mount
+    import('./login').then(({ getSessionUser }) => {
+      setSession(getSessionUser());
+    });
+  }, []);
 
   useEffect(() => {
     async function fetchNumbers() {
@@ -51,179 +40,105 @@ export default function DashboardPage() {
     fetchNumbers();
   }, []);
 
-  const handleLogOff = () => {
-    clearSessionUser();
-    setMenuOpen(false);
-    router.push('/login');
-  };
-
-  const handleFundNumber = (number: string) => {
-    router.push({
-      pathname: '/fundnumber',
-      query: {
-        client: session.email,
-        number: number
-      }
-    });
-  };
-
-  const handleTransferMoney = (number: string) => {
-    alert(`Transfer money from ${number}`);
-  };
-
   if (!session) return null;
 
   const sortedNumbers = [...businessNumbers].sort((a, b) => a.balance - b.balance);
 
+  // Color legend for accessibility
+  const balanceLegend = [
+    { color: "bg-red-700 border-red-900", label: "< $5 Low", text: "text-white" },
+    { color: "bg-yellow-300 border-yellow-500", label: "< $15 Moderate", text: "text-gray-900" },
+    { color: "bg-green-600 border-green-900", label: "≥ $15 Healthy", text: "text-white" }
+  ];
+
+  // Native Next.js navigation—for Fund Number page and Transfer Money stub
+  const handleFundNumber = (number: string) => {
+    window.location.href = `/fundnumber?client=${encodeURIComponent(session.email)}&number=${encodeURIComponent(number)}`;
+  };
+  const handleTransferMoney = (number: string) => {
+    alert(`Transfer money from ${number}`);
+  };
+
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Header/Navigation */}
-      <nav className="bg-blue-700 h-16 px-4 md:px-10 flex items-center justify-between shadow relative">
-        <div className="flex items-center">
-          <span className="mr-3">
-            <svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 60 48" fill="none">
-              <g>
-                <rect x="2" y="6" width="36" height="36" rx="9" fill="#2563eb"/>
-                <rect x="9" y="13" width="22" height="22" rx="5" fill="#fff"/>
-                <path d="M17 28 a4 4 0 0 0 8 0" stroke="#2563eb" strokeWidth="2.5" fill="none" />
-                <rect x="14" y="18" width="4" height="2" rx="1" fill="#82aaff"/>
-                <rect x="24" y="18" width="4" height="2" rx="1" fill="#82aaff"/>
-                <rect x="18" y="21" width="8" height="2.1" rx="1" fill="#2563eb" />
-                <circle cx="31" cy="12" r="2" fill="#facc15" />
-              </g>
-            </svg>
-          </span>
-          <span className="font-bold text-xl md:text-2xl text-white tracking-wide">Phone </span>
-          <span className="font-bold text-xl md:text-2xl" style={{ color: '#facc15', marginLeft: 3 }}>Friday</span>
-        </div>
-        <div className="hidden md:flex gap-6 ml-10 flex-1">
-          {navLinks.map(link => (
-            <a
-              key={link.name}
-              href={link.href}
-              className="text-white hover:text-yellow-300 font-semibold cursor-pointer"
-            >
-              {link.name}
-            </a>
-          ))}
-        </div>
-        <div className="hidden md:flex">
-          <button
-            onClick={handleLogOff}
-            className="bg-yellow-400 hover:bg-yellow-500 text-blue-900 font-bold px-4 py-2 rounded-lg shadow ml-4"
-          >
-            Log Off
-          </button>
-        </div>
-        <button
-          className="md:hidden ml-auto text-white focus:outline-none"
-          onClick={() => setMenuOpen(!menuOpen)}
-          aria-label={menuOpen ? "Close menu" : "Open menu"}
-        >
-          <svg className="h-8 w-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            {menuOpen
-              ? <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-              : <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8h16M4 16h16" />
-            }
-          </svg>
-        </button>
-        {menuOpen &&
-          <div className="absolute top-16 left-0 w-full bg-blue-800 z-20 shadow-lg flex flex-col px-4 py-4 gap-2 md:hidden">
-            {navLinks.map(link => (
-              <a
-                key={link.name}
-                href={link.href}
-                className="block text-lg py-2 px-3 rounded text-white hover:bg-blue-600"
-                onClick={() => setMenuOpen(false)}
-              >
-                {link.name}
-              </a>
-            ))}
-            <button
-              onClick={handleLogOff}
-              className="bg-yellow-400 hover:bg-yellow-500 text-blue-900 font-bold py-2 px-4 rounded shadow mt-3"
-            >
-              Log Off
-            </button>
+    <AuthorizedLayout>
+      <main className="max-w-4xl mx-auto pt-8 px-4">
+        {/* Client info and color legend */}
+        <section className="mb-8 rounded-xl bg-white/80 shadow-lg border border-gray-100 p-7 flex flex-col md:flex-row items-center md:items-start md:justify-between gap-4">
+          <div>
+            <h1 className="text-2xl md:text-3xl font-bold text-gray-800 mb-2">Welcome, {session.name}</h1>
+            <p className="text-base text-gray-600">Client Email:&nbsp;
+              <span className="font-mono bg-blue-50 text-blue-700 rounded px-2 py-1">{session.email}</span>
+            </p>
           </div>
-        }
-      </nav>
-      <main className="max-w-4xl mx-auto mt-12 px-4">
-        {/* Client info */}
-        <div className="mb-6">
-          <span className="block text-lg font-bold text-blue-700">
-            Welcome, {session.name}
-          </span>
-          <span className="block text-sm text-gray-500 mt-1">
-            Client email: <span className="font-mono text-blue-800">{session.email}</span>
-          </span>
-        </div>
-        <h3 className="text-lg font-semibold mb-2">Your Business Numbers</h3>
-        <div className="mb-4 flex gap-4 items-center flex-wrap">
-          <span className="flex items-center">
-            <span className="inline-block w-4 h-4 rounded-full bg-red-500 mr-2"></span>
-            <span className="text-sm text-gray-800 font-medium">&lt; $5 Low Balance</span>
-          </span>
-          <span className="flex items-center">
-            <span className="inline-block w-4 h-4 rounded-full bg-yellow-400 mr-2"></span>
-            <span className="text-sm text-gray-800 font-medium">&lt; $15 Moderate</span>
-          </span>
-          <span className="flex items-center">
-            <span className="inline-block w-4 h-4 rounded-full bg-green-500 mr-2"></span>
-            <span className="text-sm text-gray-800 font-medium">&ge; $15 Healthy</span>
-          </span>
-          <span className="flex items-center">
-            <span className="text-sm text-blue-800 font-medium">&ge; than $10 to Transfer</span>
-          </span>
-        </div>
-        <div className="mb-8">
-          {loading ? (
-            <div className="p-6 text-gray-400">Loading numbers...</div>
-          ) : fetchError ? (
-            <div className="p-6 text-red-600">{fetchError}</div>
-          ) : (
-            <table className="w-full bg-white border rounded shadow">
-              <thead>
-                <tr className="bg-blue-100">
-                  <th className="text-left p-2 font-semibold">Number</th>
-                  <th className="text-left p-2 font-semibold">Current Balance</th>
-                  <th className="text-left p-2 font-semibold" colSpan={2}></th>
-                </tr>
-              </thead>
-              <tbody>
-                {sortedNumbers.map((n) => (
-                  <tr key={n.number}>
-                    <td className="p-2">{n.number}</td>
-                    <td className="p-2">
-                      <span className={`px-3 py-1 rounded-full font-semibold ${getBalanceColor(n.balance)}`}>
-                        ${n.balance.toFixed(2)}
-                      </span>
-                    </td>
-                    <td className="p-2">
-                      <button
-                        className="bg-green-600 hover:bg-green-700 text-white font-semibold px-4 py-1 rounded-lg shadow text-sm mr-2"
-                        onClick={() => handleFundNumber(n.number)}
-                      >
-                        Fund Number
-                      </button>
-                    </td>
-                    <td className="p-2">
-                      {n.balance > 10 && (
-                        <button
-                          className="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-4 py-1 rounded-lg shadow text-sm"
-                          onClick={() => handleTransferMoney(n.number)}
-                        >
-                          Transfer Money
-                        </button>
-                      )}
-                    </td>
+          <div className="flex gap-4 mt-2 md:mt-0">
+            {balanceLegend.map(l => (
+              <span
+                key={l.label}
+                className={`inline-flex items-center gap-1 px-3 py-1 rounded-full border font-semibold text-xs md:text-sm ${l.color} ${l.text}`}
+                aria-label={l.label}
+              >
+                {l.label}
+              </span>
+            ))}
+          </div>
+        </section>
+
+        <h2 className="text-xl font-semibold mb-3 text-blue-700">Your Business Numbers</h2>
+        <div className="overflow-x-auto">
+          <div className="rounded-2xl overflow-hidden shadow-2xl bg-white/95 border border-gray-200">
+            {loading ? (
+              <div className="p-10 text-center text-gray-400 tracking-wide text-lg">Loading numbers...</div>
+            ) : fetchError ? (
+              <div className="p-10 text-center text-red-600 text-lg">{fetchError}</div>
+            ) : (
+              <table className="w-full font-medium">
+                <thead>
+                  <tr className="bg-gray-100 text-gray-700">
+                    <th className="text-left p-3 font-semibold">Numbers</th>
+                    <th className="text-left p-3 font-semibold">Current Balance</th>
+                    <th className="text-left p-3 font-semibold" colSpan={2}></th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
+                </thead>
+                <tbody>
+                  {sortedNumbers.map((n) => (
+                    <tr key={n.number} className="border-t border-gray-200">
+                      <td className="p-3">{n.number}</td>
+                      <td className="p-3">
+                        <span className={`px-4 py-2 rounded-2xl border-2 font-bold text-base ${getBalanceColor(n.balance)}`}>
+                          ${n.balance.toFixed(2)}
+                        </span>
+                      </td>
+                      <td className="p-3">
+                        <button
+                            className="inline-flex items-center gap-2 bg-gradient-to-r from-blue-600 to-blue-400 hover:from-blue-700 hover:to-blue-500 text-white font-semibold px-4 py-2 rounded-full shadow focus:outline-none focus:ring focus:ring-blue-200 transition text-sm"
+                            style={{ minWidth: 120 }}
+                            onClick={() => handleFundNumber(n.number)}
+                            >
+                            <FaCreditCard className="w-5 h-5" />
+                            Fund
+                            </button>
+
+                      </td>
+                      <td className="p-3">
+                        {n.balance > 10 && (
+                          <button
+                            className="inline-flex items-center gap-2 bg-gradient-to-r from-green-600 to-green-400 hover:from-green-700 hover:to-green-500 text-white font-semibold px-4 py-2 rounded-full shadow focus:outline-none focus:ring focus:ring-green-200 transition text-sm"
+                            style={{ minWidth: 120 }}
+                            onClick={() => handleTransferMoney(n.number)}
+                            >
+                            <FaExchangeAlt className="w-5 h-5" />
+                            Transfer
+                            </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
         </div>
       </main>
-    </div>
+    </AuthorizedLayout>
   );
 }

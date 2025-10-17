@@ -7657,3 +7657,1397 @@ index 0000000..6f14629
 \ No newline at end of file
 ```
 
+
+---
+## Branch: dev-3
+**Created:** 2025-10-16 23:15:20  
+**Commit Message:** Pending Transfer to number.
+
+### Files Changed:
+```
+ api/ReplenishBalanceWithStripe.tsx     |  35 +++
+ api/ReplenishBalanceWithStripeMock.tsx |  92 ++++++++
+ branch-summary.md                      |   8 +
+ code_consolidator.py                   | 183 +++++++++++++++
+ components/Navigation.tsx              |   2 +-
+ create_branch.sh                       | 233 +++++++++++++++++++
+ package-lock.json                      |  30 ++-
+ package.json                           |   2 +
+ pages/pricing.tsx                      | 393 ++++++++++++++++++++++++---------
+ pages/processstripepayment.tsx         | 251 +++++++++++++++++++++
+ 10 files changed, 1117 insertions(+), 112 deletions(-)
+```
+
+### Code Changes:
+```diff
+diff --git a/api/ReplenishBalanceWithStripe.tsx b/api/ReplenishBalanceWithStripe.tsx
+new file mode 100644
+index 0000000..2e71374
+--- /dev/null
++++ b/api/ReplenishBalanceWithStripe.tsx
+@@ -0,0 +1,35 @@
++import { loadStripe } from '@stripe/stripe-js';
++import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-stripe-js';
++import React, { useState, useEffect } from 'react';
++
++const stripePromise = loadStripe('pk_test_REPLACE_WITH_YOUR_PUBLISHABLE_KEY');
++
++const ReplenishBalanceWithStripe: React.FC<{ clientSecret: string }> = ({ clientSecret }) => {
++  const stripe = useStripe();
++  const elements = useElements();
++  const [message, setMessage] = useState<string | null>(null);
++  const [isLoading, setIsLoading] = useState(false);
++
++  const handleSubmit = async (e: React.FormEvent) => {
++    e.preventDefault();
++    if (!stripe || !elements) return;
++
++    setIsLoading(true);
++    const { error } = await stripe.confirmPayment({ elements, confirmParams: {}, redirect: 'if_required' });
++    if (error) setMessage(error.message || 'Payment failed.');
++    else setMessage('Payment successful!');
++    setIsLoading(false);
++  };
++
++  return (
++    <form onSubmit={handleSubmit}>
++      <PaymentElement />
++      <button type="submit" disabled={isLoading || !stripe}>
++        {isLoading ? "Processing..." : "Pay"}
++      </button>
++      {message && <div>{message}</div>}
++    </form>
++  );
++};
++
++export default ReplenishBalanceWithStripe;
+\ No newline at end of file
+diff --git a/api/ReplenishBalanceWithStripeMock.tsx b/api/ReplenishBalanceWithStripeMock.tsx
+new file mode 100644
+index 0000000..10fda95
+--- /dev/null
++++ b/api/ReplenishBalanceWithStripeMock.tsx
+@@ -0,0 +1,92 @@
++import React, { useState } from 'react';
++
++// MOCKED payment statuses you want to simulate
++const MOCK_RESPONSES = [
++  { label: "Success", value: "success" },
++  { label: "Card Error", value: "card_error" },
++  { label: "Processing", value: "processing" },
++  { label: "Generic Failure", value: "failure" }
++];
++
++const RESPONSE_MESSAGES = {
++  success: "Payment successful! Your balance has been replenished.",
++  card_error: "Your card was declined. Please use a different payment method.",
++  processing: "Your payment is processing. You’ll be notified once it’s complete.",
++  failure: "Something went wrong. Please try again later or contact support."
++};
++
++const ReplenishBalanceWithStripeMock: React.FC = () => {
++  const [mockType, setMockType] = useState(MOCK_RESPONSES[0].value);
++  const [isLoading, setIsLoading] = useState(false);
++  const [message, setMessage] = useState<string | null>(null);
++
++  // Simulate form submit and mocked response
++  const handleSubmit = (e: React.FormEvent) => {
++    e.preventDefault();
++    setIsLoading(true);
++    setMessage(null);
++
++    // Mock a brief delay for UX realism
++    setTimeout(() => {
++      setIsLoading(false);
++      setMessage(RESPONSE_MESSAGES[mockType as keyof typeof RESPONSE_MESSAGES]);
++    }, 1200);
++  };
++
++  return (
++    <div>
++      <form onSubmit={handleSubmit}>
++        {/* Mocked payment fields */}
++        <div className="mb-4">
++          <label htmlFor="mockType" className="block mb-2 font-semibold">Simulate:</label>
++          <select
++            id="mockType"
++            className="p-2 rounded border"
++            value={mockType}
++            onChange={e => setMockType(e.target.value)}
++            disabled={isLoading}
++          >
++            {MOCK_RESPONSES.map(opt => (
++              <option key={opt.value} value={opt.value}>{opt.label}</option>
++            ))}
++          </select>
++        </div>
++
++        {/* Simulated Payment Element Placeholder */}
++        <div className="border rounded p-4 mb-4 bg-gray-50 text-gray-700">
++          Stripe PaymentElement (mocked)
++        </div>
++
++        <button
++          type="submit"
++          disabled={isLoading}
++          className="py-2 px-4 rounded bg-blue-600 text-white disabled:bg-blue-300"
++        >
++          {isLoading ? "Processing..." : "Pay & Replenish Balance"}
++        </button>
++      </form>
++
++      {/* Mocked response message */}
++      {message && (
++        <div className={`mt-4 p-3 rounded font-medium ${
++            mockType === "success"
++              ? "bg-green-100 text-green-800 border border-green-400"
++              : mockType === "card_error"
++                ? "bg-yellow-100 text-yellow-800 border border-yellow-400"
++                : mockType === "processing"
++                  ? "bg-blue-100 text-blue-800 border border-blue-400"
++                  : "bg-red-100 text-red-800 border border-red-400"
++          }`}>
++          {message}
++          {mockType === "success" && (
++            <div>
++              <a href="/dashboard" className="font-bold underline ml-2">Go to dashboard</a>
++            </div>
++          )}
++        </div>
++      )}
++    </div>
++  );
++};
++
++export default ReplenishBalanceWithStripeMock;
+diff --git a/branch-summary.md b/branch-summary.md
+new file mode 100644
+index 0000000..c50a664
+--- /dev/null
++++ b/branch-summary.md
+@@ -0,0 +1,8 @@
++# Branch Development Summary
++
++This file tracks branch creation and changes for LLM context restoration.
++
++**Repository:** https://github.com/aragrow/phone-friday-landing-page.git  
++**Generated by:** GitHub Incremental Branch Creator  
++**Last updated:** 2025-10-16 20:36:38
++
+diff --git a/code_consolidator.py b/code_consolidator.py
+new file mode 100644
+index 0000000..1970f29
+--- /dev/null
++++ b/code_consolidator.py
+@@ -0,0 +1,183 @@
++#!/usr/bin/env python3
++"""
++Code Consolidator - Combines files from specified directories into a single text file
++"""
++
++import os
++from pathlib import Path
++from datetime import datetime
++
++
++# ============ CONFIGURATION ============
++# Add directories to process here - easily scalable
++DIRECTORIES_TO_PROCESS = ['components', 'pages','public', 'docs']
++
++# Optional: Add specific files from root
++ROOT_FILES_TO_INCLUDE = ['globals.css','package.json','postcss.config.js','tailwind.config.js','tailwind.config.js','tsconfig.json']
++
++# ============ FILE PROCESSING ============
++
++def get_file_extension_info(filepath):
++    """Get a description of the file type based on extension"""
++    ext = filepath.suffix.lower()
++    descriptions = {
++        '.py': 'Python',
++        '.js': 'JavaScript',
++        '.ts': 'TypeScript',
++        '.html': 'HTML',
++        '.css': 'CSS',
++        '.json': 'JSON',
++        '.md': 'Markdown',
++        '.txt': 'Text',
++        '.yml': 'YAML',
++        '.yaml': 'YAML',
++        '.xml': 'XML',
++        '.sh': 'Shell Script',
++        '.bat': 'Batch Script',
++        '.sql': 'SQL',
++        '.java': 'Java',
++        '.cpp': 'C++',
++        '.c': 'C',
++        '.h': 'C/C++ Header',
++        '.go': 'Go',
++        '.rs': 'Rust',
++        '.rb': 'Ruby',
++        '.php': 'PHP',
++        '.html': 'HTML',
++    }
++    return descriptions.get(ext, 'Unknown')
++
++
++def should_include_file(filepath):
++    """Determine if a file should be included (exclude binary and large files)"""
++    # Skip common binary extensions
++    binary_extensions = {'.pyc', '.pyo', '.pyd', '.so', '.dll', '.dylib', 
++                         '.exe', '.bin', '.dat', '.db', '.sqlite', '.png', 
++                         '.jpg', '.jpeg', '.gif', '.ico', '.pdf', '.zip', 
++                         '.tar', '.gz', '.rar', '.7z'}
++    
++    if filepath.suffix.lower() in binary_extensions:
++        return False
++    
++    # Skip files larger than 1MB
++    try:
++        if filepath.stat().st_size > 1024 * 1024:
++            return False
++    except:
++        return False
++    
++    return True
++
++
++def read_file_safely(filepath):
++    """Attempt to read file with multiple encodings"""
++    encodings = ['utf-8', 'latin-1', 'cp1252']
++    
++    for encoding in encodings:
++        try:
++            with open(filepath, 'r', encoding=encoding) as f:
++                return f.read()
++        except UnicodeDecodeError:
++            continue
++        except Exception as e:
++            return f"[Error reading file: {str(e)}]"
++    
++    return "[Could not decode file with supported encodings]"
++
++
++def consolidate_code(output_filename='consolidated_code.txt'):
++    """Main function to consolidate all code files"""
++    
++    current_dir = Path.cwd()
++    files_to_process = []
++    
++    # Add root files
++    print(f"Scanning root files...")
++    for filename in ROOT_FILES_TO_INCLUDE:
++        filepath = current_dir / filename
++        if filepath.exists() and filepath.is_file():
++            files_to_process.append(('ROOT', filepath))
++            print(f"  Found: {filename}")
++    
++    # Add files from configured directories
++    for dir_name in DIRECTORIES_TO_PROCESS:
++        dir_path = current_dir / dir_name
++        
++        if not dir_path.exists() or not dir_path.is_dir():
++            print(f"Warning: Directory '{dir_name}' not found, skipping...")
++            continue
++        
++        print(f"Scanning directory: {dir_name}/")
++        file_count = 0
++        
++        for filepath in sorted(dir_path.rglob('*')):
++            if filepath.is_file() and should_include_file(filepath):
++                files_to_process.append((dir_name, filepath))
++                file_count += 1
++        
++        print(f"  Found {file_count} files in {dir_name}/")
++    
++    if not files_to_process:
++        print("No files found to process!")
++        return None
++    
++    # Write consolidated output
++    with open(output_filename, 'w', encoding='utf-8') as output:
++        # Write header
++        output.write("=" * 80 + "\n")
++        output.write("CODE CONSOLIDATION REPORT\n")
++        output.write(f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
++        output.write(f"Total files: {len(files_to_process)}\n")
++        output.write(f"Directories: {', '.join(DIRECTORIES_TO_PROCESS)}\n")
++        output.write("=" * 80 + "\n\n")
++        
++        # Write each file's content
++        for location, filepath in files_to_process:
++            separator = "=" * 80
++            output.write(f"\n{separator}\n")
++            
++            if location == 'ROOT':
++                output.write(f"FILE: {filepath.name}\n")
++                output.write(f"PATH: ./{filepath.name}\n")
++            else:
++                dir_path = current_dir / location
++                relative_path = filepath.relative_to(dir_path)
++                output.write(f"FILE: {filepath.name}\n")
++                output.write(f"PATH: ./{location}/{relative_path}\n")
++            
++            output.write(f"TYPE: {get_file_extension_info(filepath)}\n")
++            output.write(f"SIZE: {filepath.stat().st_size:,} bytes\n")
++            output.write(f"{separator}\n\n")
++            
++            # Write file content with section marker
++            if location == 'ROOT':
++                output.write(f"# ==================== {filepath.name} ====================\n")
++            else:
++                relative_path = filepath.relative_to(current_dir / location)
++                output.write(f"# ==================== {location}/{relative_path} ====================\n")
++            
++            content = read_file_safely(filepath)
++            output.write(content)
++            output.write("\n\n")
++        
++        # Write footer with summary
++        output.write("\n" + "=" * 80 + "\n")
++        output.write("END OF CONSOLIDATION\n")
++        output.write("=" * 80 + "\n")
++    
++    print(f"\n✓ Consolidation complete!")
++    print(f"✓ Output written to: {output_filename}")
++    print(f"✓ Total files processed: {len(files_to_process)}")
++    
++    # Print breakdown by directory
++    print(f"\nBreakdown by location:")
++    from collections import Counter
++    location_counts = Counter(loc for loc, _ in files_to_process)
++    for location, count in sorted(location_counts.items()):
++        print(f"  {location}: {count} files")
++    
++    return output_filename
++
++
++if __name__ == "__main__":
++    consolidate_code()
+\ No newline at end of file
+diff --git a/components/Navigation.tsx b/components/Navigation.tsx
+index 3b5210e..428d1b4 100644
+--- a/components/Navigation.tsx
++++ b/components/Navigation.tsx
+@@ -12,7 +12,7 @@ const navItems = [
+   { name: 'Request Info', href: '/requestinfo' }, // New page link
+   { name: 'Pricing', href: '/pricing' },
+   { name: 'Affiliate Program', href: '/affiliate' },
+-  { name: 'Customer Service', href: '/customer-service' }, 
++  { name: 'Stripe', href: '/processstripepayment' }, 
+ ];
+ 
+ /**
+diff --git a/create_branch.sh b/create_branch.sh
+new file mode 100755
+index 0000000..c688d96
+--- /dev/null
++++ b/create_branch.sh
+@@ -0,0 +1,233 @@
++#!/bin/bash
++
++# GitHub Incremental Branch Creator with Branch Summary
++# Features:
++# - Branch prefix defaults to current branch prefix
++# - Asks for commit message (with sensible default)
++# - Auto-detects GitHub repository
++# - Warns if you're on a protected branch (main/master)
++# - Increments branch number automatically
++# - Creates branch first, then stages and commits changes directly on it
++# - Generates branch-summary.md for LLM context restoration
++
++set -e  # Exit on any error
++
++# Configuration
++DEFAULT_PREFIX="branch"
++PROTECTED_BRANCHES=("main" "master")
++SUMMARY_FILE="branch-summary.md"
++
++# Colors for output
++RED='\033[0;31m'
++GREEN='\033[0;32m'
++YELLOW='\033[1;33m'
++BLUE='\033[0;34m'
++NC='\033[0m' # No Color
++
++# Print helpers
++print_info()    { echo -e "${BLUE}ℹ️  $1${NC}"; }
++print_success() { echo -e "${GREEN}✅ $1${NC}"; }
++print_warning() { echo -e "${YELLOW}⚠️  $1${NC}"; }
++print_error()   { echo -e "${RED}❌ $1${NC}"; }
++
++# Check if inside git repo
++check_git_repo() {
++    if ! git rev-parse --git-dir > /dev/null 2>&1; then
++        print_error "Not in a git repository!"
++        exit 1
++    fi
++}
++
++# Check if repo is GitHub
++check_github_repo() {
++    local remote_url
++    remote_url=$(git remote get-url origin 2>/dev/null || echo "")
++    if [[ ! "$remote_url" =~ github\.com ]]; then
++        print_error "This doesn't appear to be a GitHub repository!"
++        print_info "Remote URL: $remote_url"
++        exit 1
++    fi
++    print_success "GitHub repository detected: $remote_url"
++}
++
++# Warn if on protected branch
++check_protected_branch() {
++    local current_branch
++    current_branch=$(git branch --show-current)
++    for protected in "${PROTECTED_BRANCHES[@]}"; do
++        if [[ "$current_branch" == "$protected" ]]; then
++            print_warning "You are currently on the protected branch '$current_branch'!"
++            read -p "Do you want to continue? (y/N): " -n 1 -r
++            echo
++            if [[ ! $REPLY =~ ^[Yy]$ ]]; then
++                print_info "Operation cancelled."
++                exit 0
++            fi
++        fi
++    done
++}
++
++# Extract prefix from current branch (if matches prefix-number pattern)
++get_current_branch_prefix() {
++    local current_branch
++    current_branch=$(git branch --show-current)
++    if [[ "$current_branch" =~ ^([a-zA-Z0-9_-]+)-[0-9]+$ ]]; then
++        echo "${BASH_REMATCH[1]}"
++    else
++        echo "$DEFAULT_PREFIX"
++    fi
++}
++
++# Find next numeric branch for prefix
++get_next_branch_number() {
++    local prefix="$1"
++    local highest=0
++    local branches local_branches all_branches
++
++    branches=$(git branch -r | grep -E "origin/${prefix}-[0-9]+$" | sed 's/.*origin\///' || true)
++    local_branches=$(git branch | grep -E "${prefix}-[0-9]+$" | sed 's/^[* ]*//' || true)
++    all_branches="$branches"$'\n'"$local_branches"
++
++    while IFS= read -r branch; do
++        if [[ "$branch" =~ ${prefix}-([0-9]+)$ ]]; then
++            local num="${BASH_REMATCH[1]}"
++            if (( num > highest )); then
++                highest=$num
++            fi
++        fi
++    done <<< "$all_branches"
++
++    echo $((highest + 1))
++}
++
++# Create branch
++create_branch() {
++    local branch_name="$1"
++    print_info "Creating new branch: $branch_name"
++    git checkout -b "$branch_name"
++    print_success "Switched to new branch: $branch_name"
++}
++
++# Generate branch summary for LLM context
++generate_branch_summary() {
++    local branch_name="$1"
++    local commit_message="$2"
++    local timestamp=$(date '+%Y-%m-%d %H:%M:%S')
++    
++    print_info "Generating branch summary in $SUMMARY_FILE..."
++    
++    # Create header for this branch entry
++    cat >> "$SUMMARY_FILE" << EOF
++
++---
++## Branch: $branch_name
++**Created:** $timestamp  
++**Commit Message:** $commit_message
++
++### Files Changed:
++\`\`\`
++$(git diff --stat HEAD~1 HEAD 2>/dev/null || echo "No previous commit to compare")
++\`\`\`
++
++### Code Changes:
++\`\`\`diff
++$(git diff HEAD~1 HEAD 2>/dev/null || echo "No previous commit to compare")
++\`\`\`
++
++EOF
++    
++    print_success "Branch summary updated in $SUMMARY_FILE"
++}
++
++# Stage + commit changes with prompt
++stage_and_commit() {
++    local branch_name="$1"
++    if git diff --quiet && git diff --cached --quiet; then
++        print_info "No changes to stage and commit."
++        return
++    fi
++    print_info "Staging all changes..."
++    git add .
++    if git diff --cached --quiet; then
++        print_info "No staged changes to commit."
++        return
++    fi
++    echo
++    print_info "Enter commit message:"
++    read -p "Commit message (default: 'Initial commit on $branch_name'): " commit_message
++    commit_message=${commit_message:-"Initial commit on $branch_name"}
++
++    # ⚡ Generate branch summary BEFORE commit
++    branch_summary=$(generate_branch_summary "$branch_name" "$commit_message")
++
++    git commit -m "$commit_message"
++    print_success "Changes committed successfully with message: '$commit_message'"
++    
++}
++
++# Push branch
++push_branch() {
++    local branch_name="$1"
++    print_info "Pushing branch to remote..."
++    git push -u origin "$branch_name"
++    print_success "Branch pushed to GitHub successfully!"
++}
++
++# Initialize summary file if it doesn't exist
++init_summary_file() {
++    if [[ ! -f "$SUMMARY_FILE" ]]; then
++        cat > "$SUMMARY_FILE" << EOF
++# Branch Development Summary
++
++This file tracks branch creation and changes for LLM context restoration.
++
++**Repository:** $(git remote get-url origin 2>/dev/null || echo "Local repository")  
++**Generated by:** GitHub Incremental Branch Creator  
++**Last updated:** $(date '+%Y-%m-%d %H:%M:%S')
++
++EOF
++        print_info "Created new branch summary file: $SUMMARY_FILE"
++    fi
++}
++
++# Main flow
++main() {
++    print_info "GitHub Incremental Branch Creator"
++    echo
++
++    # Initialize summary file
++    init_summary_file
++
++    # Get prefix from current branch
++    current_prefix=$(get_current_branch_prefix)
++    read -p "Enter branch prefix (default: $current_prefix): " prefix
++    prefix=${prefix:-$current_prefix}
++
++    check_git_repo
++    check_github_repo
++    check_protected_branch
++
++    print_info "Fetching latest remote branches..."
++    git fetch origin
++
++    next_num=$(get_next_branch_number "$prefix")
++    branch_name="${prefix}-${next_num}"
++    print_info "Next branch will be: $branch_name"
++
++    read -p "Create branch '$branch_name'? (Y/n): " -n 1 -r
++    echo
++    if [[ $REPLY =~ ^[Nn]$ ]]; then
++        print_info "Operation cancelled."
++        exit 0
++    fi
++
++    create_branch "$branch_name"
++    stage_and_commit "$branch_name"
++    push_branch "$branch_name"
++
++    print_success "Branch '$branch_name' created and pushed successfully! 🎉"
++    print_info "You are now on the new branch and ready to work!"
++    print_info "Branch summary saved to: $SUMMARY_FILE"
++}
++
++main "$@"
+\ No newline at end of file
+diff --git a/package-lock.json b/package-lock.json
+index 13ee580..0a2ba6c 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -9,6 +9,8 @@
+       "version": "0.1.0",
+       "dependencies": {
+         "@heroicons/react": "^2.2.0",
++        "@stripe/react-stripe-js": "^5.2.0",
++        "@stripe/stripe-js": "^8.1.0",
+         "clsx": "^2.1.1",
+         "next": "15.5.4",
+         "react": "19.0.0",
+@@ -892,6 +894,29 @@
+       "dev": true,
+       "license": "MIT"
+     },
++    "node_modules/@stripe/react-stripe-js": {
++      "version": "5.2.0",
++      "resolved": "https://registry.npmjs.org/@stripe/react-stripe-js/-/react-stripe-js-5.2.0.tgz",
++      "integrity": "sha512-m6CFXWjI5yikOcaP1L9xiabgkljdhu8vspoqF+BDD9mIjZIh1yEjeU0++oefqlXBd9U3QZj+C2ds4t3BDmICMg==",
++      "license": "MIT",
++      "dependencies": {
++        "prop-types": "^15.7.2"
++      },
++      "peerDependencies": {
++        "@stripe/stripe-js": ">=8.0.0 <9.0.0",
++        "react": ">=16.8.0 <20.0.0",
++        "react-dom": ">=16.8.0 <20.0.0"
++      }
++    },
++    "node_modules/@stripe/stripe-js": {
++      "version": "8.1.0",
++      "resolved": "https://registry.npmjs.org/@stripe/stripe-js/-/stripe-js-8.1.0.tgz",
++      "integrity": "sha512-bhhi0iSHDFRa2pPVv3WOHC6x/iGEu5AZqIiAvXsT8VOucsEre9gzgsK0jFzbzfGW2eeubF+mCdTTYwNAQCMJKg==",
++      "license": "MIT",
++      "engines": {
++        "node": ">=12.16"
++      }
++    },
+     "node_modules/@swc/helpers": {
+       "version": "0.5.15",
+       "resolved": "https://registry.npmjs.org/@swc/helpers/-/helpers-0.5.15.tgz",
+@@ -4093,7 +4118,6 @@
+       "version": "4.0.0",
+       "resolved": "https://registry.npmjs.org/js-tokens/-/js-tokens-4.0.0.tgz",
+       "integrity": "sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==",
+-      "dev": true,
+       "license": "MIT"
+     },
+     "node_modules/js-yaml": {
+@@ -4469,7 +4493,6 @@
+       "version": "1.4.0",
+       "resolved": "https://registry.npmjs.org/loose-envify/-/loose-envify-1.4.0.tgz",
+       "integrity": "sha512-lyuxPGr/Wfhrlem2CL/UcnUc1zcqKAImBDzukY7Y5F/yQiNdko6+fRLevlw1HgMySw7f611UIY408EtxRSoK3Q==",
+-      "dev": true,
+       "license": "MIT",
+       "dependencies": {
+         "js-tokens": "^3.0.0 || ^4.0.0"
+@@ -4700,7 +4723,6 @@
+       "version": "4.1.1",
+       "resolved": "https://registry.npmjs.org/object-assign/-/object-assign-4.1.1.tgz",
+       "integrity": "sha512-rJgTQnkUnH1sFw8yT6VSU3zD3sWmu6sZhIseY8VX+GRu3P6F7Fu+JNDoXfklElbLJSnc3FUQHVe4cU5hj+BcUg==",
+-      "dev": true,
+       "license": "MIT",
+       "engines": {
+         "node": ">=0.10.0"
+@@ -5019,7 +5041,6 @@
+       "version": "15.8.1",
+       "resolved": "https://registry.npmjs.org/prop-types/-/prop-types-15.8.1.tgz",
+       "integrity": "sha512-oj87CgZICdulUohogVAR7AjlC0327U4el4L6eAvOqCeudMDVU0NThNaV+b9Df4dXgSP1gXMTnPdhfe/2qDH5cg==",
+-      "dev": true,
+       "license": "MIT",
+       "dependencies": {
+         "loose-envify": "^1.4.0",
+@@ -5083,7 +5104,6 @@
+       "version": "16.13.1",
+       "resolved": "https://registry.npmjs.org/react-is/-/react-is-16.13.1.tgz",
+       "integrity": "sha512-24e6ynE2H+OKt4kqsOvNd8kBpV65zoxbA4BVsEOB3ARVWQki/DHzaUoC5KuON/BiccDaCCTZBuOcfZs70kR8bQ==",
+-      "dev": true,
+       "license": "MIT"
+     },
+     "node_modules/reflect.getprototypeof": {
+diff --git a/package.json b/package.json
+index 00eb573..fb55327 100644
+--- a/package.json
++++ b/package.json
+@@ -10,6 +10,8 @@
+   },
+   "dependencies": {
+     "@heroicons/react": "^2.2.0",
++    "@stripe/react-stripe-js": "^5.2.0",
++    "@stripe/stripe-js": "^8.1.0",
+     "clsx": "^2.1.1",
+     "next": "15.5.4",
+     "react": "19.0.0",
+diff --git a/pages/pricing.tsx b/pages/pricing.tsx
+index d2f2961..eb5918f 100644
+--- a/pages/pricing.tsx
++++ b/pages/pricing.tsx
+@@ -1,125 +1,306 @@
+-// pages/pricing.tsx
+-import React from 'react';
+-import Link from 'next/link';
+-import Header from '@/components/Header'; // Assuming Header component is available
+-import Button from '@/components/Button'; // Assuming Button component is available
+-
+-// Data structure for a pricing plan
+-interface Plan {
+-  title: string;
+-  pricePerMonth: string;
+-  description: string;
+-  subText: string;
+-  details: string; // The text describing the structure (e.g., "A business is represented as a tree...")
+-  isBusinessPlan: boolean;
+-}
++import React, { useState, useEffect } from 'react';
++import { loadStripe } from '@stripe/stripe-js';
++import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-stripe-js';
++import Header from '@/components/Header';
++import Button from '@/components/Button';
++import { InformationCircleIcon } from '@heroicons/react/24/solid';
++
++const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || 'pk_test_YOUR_TEST_KEY');
++const useMockStripe = process.env.NODE_ENV !== 'production';
+ 
+-// Data for the three main plans
+-const pricingPlans: Plan[] = [
+-  {
+-    title: 'Individual Plan',
+-    pricePerMonth: '$10.00/month',
+-    description: 'for an individual account',
+-    subText: '(plus 2¢ per minute)',
+-    details: 'An individual account is for very small businesses (or even private individuals), such as a contractor who may use their cell phone for both business and personal purposes.',
+-    isBusinessPlan: false,
+-  },
+-  {
+-    title: 'Small Business Plan',
+-    pricePerMonth: '$50.00/month',
+-    description: 'for a small business account',
+-    subText: '(plus 2¢ per minute)',
+-    details: 'A Small business account allows multiple employees to be reached behind a single business telephone number. The caller is prompted to enter the extension of the person with whom they wish to speak. A small business is represented as a tree with a single "branch" at the top, and a "leaf" for each person in the phone tree.',
+-    isBusinessPlan: true,
+-  },
+-  {
+-    title: 'Medium Business Plan',
+-    pricePerMonth: '$100.00/month for each branch',
+-    description: 'for a medium company account',
+-    subText: '(plus 2¢ per minute)',
+-    details: 'A Medium business account allows larger companies (e.g., companies that may have one or more levels of departments) to represent their whole company in a phone tree. A medium business is represented as a tree with a single "branch" at the top, additional branches to represent departments, and a "leaf" for each person in the phone tree.',
+-    isBusinessPlan: true,
+-  },
++const pricingOptions = [
++  { label: 'Individual Plan', amount: 1000, description: '$10.00/month (plus 2¢ per minute)' },
++  { label: 'Small Business Plan', amount: 5000, description: '$50.00/month (plus 2¢ per minute)' },
++  { label: 'Medium Business Plan', amount: 10000, description: '$100.00/month/branch (plus 2¢ per minute)' },
+ ];
+ 
+-// Component to render a single pricing card
+-const PricingCard: React.FC<Plan> = ({ title, pricePerMonth, description, subText, details, isBusinessPlan }) => {
+-  return (
+-    <div className="flex flex-col bg-white dark:bg-gray-800 rounded-lg shadow-xl border border-gray-200 dark:border-gray-700 h-full transform transition duration-300 hover:shadow-2xl hover:scale-[1.02]">
+-      
+-      {/* Header and Price */}
+-      <div className="p-6 border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-700 rounded-t-lg">
+-        <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-1">{title}</h3>
+-        <p className="text-3xl font-extrabold text-blue-600 dark:text-blue-400 leading-tight">{pricePerMonth}</p>
+-        <p className="text-sm text-gray-500 dark:text-gray-400">{subText}</p>
+-      </div>
++function getClientId() {
++  try {
++    if (typeof document !== 'undefined') {
++      const match = document.cookie.match(/(?:^|; )clientId=([^;]*)/);
++      return match ? decodeURIComponent(match[1]) : '123';
++    }
++    return '123';
++  } catch {
++    return '123';
++  }
++}
+ 
+-      {/* Body Content */}
+-      <div className="p-6 flex-grow">
+-        <p className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-4">{details}</p>
++async function mockCreatePaymentIntent({ amount, client_reference, plan }) {
++  await new Promise(resolve => setTimeout(resolve, 700));
++  // Stripe PaymentElement expects a clientSecret of this format, even when mocking
++  return { clientSecret: 'pi_1234567890_secret_abcdefg' };
++}
+ 
+-        {/* Pricing Summary */}
+-        <div className="mt-4 p-3 bg-blue-50 border-l-4 border-blue-400 rounded-md text-sm text-gray-800">
+-            Pricing for {title} is **{pricePerMonth}** {isBusinessPlan ? 'for each branch' : ''}, plus approximately **2¢/minute** for calls processed by Phone Friday.
+-        </div>
+-      </div>
++const PaymentForm = ({ useMock }) => {
++  const stripe = useStripe();
++  const elements = useElements();
++  const [message, setMessage] = useState(null);
++  const [isLoading, setIsLoading] = useState(false);
++  const [mockType, setMockType] = useState('success');
++  const [isComplete, setIsComplete] = useState(false);
++
++  const handleSubmit = async (e) => {
++    e.preventDefault();
++    setMessage(null);
++    setIsLoading(true);
++
++    if (useMock) {
++      setTimeout(() => {
++        setIsLoading(false);
++        if (mockType === 'success') setMessage('Payment successful! Balance replenished.');
++        else if (mockType === 'card_error') setMessage('Card was declined. Please use another.');
++        else if (mockType === 'processing') setMessage('Payment is processing, you’ll be notified soon.');
++        else setMessage('Payment failed. Try again later.');
++        setIsComplete(true);
++      }, 900);
++      return;
++    }
++
++    if (!stripe || !elements) {
++      setMessage('Stripe is not ready.');
++      setIsLoading(false);
++      setIsComplete(true);
++      return;
++    }
++    const { error, paymentIntent } = await stripe.confirmPayment({
++      elements,
++      confirmParams: {},
++      redirect: 'if_required',
++    });
+ 
+-      {/* Footer and CTA */}
+-      <div className="p-6 pt-0">
+-        <Link href="/signup" passHref>
+-          <Button className="w-full bg-yellow-500 hover:bg-yellow-600 text-gray-900 font-bold py-3 rounded-lg shadow-lg transition duration-200">
+-            Sign Up Now
+-          </Button>
+-        </Link>
++    if (error) setMessage(error.message || 'Payment failed.');
++    else if (paymentIntent?.status === 'succeeded') setMessage('Payment successful! Balance replenished.');
++    else setMessage('Payment could not be confirmed. Please try again.');
++    setIsLoading(false);
++    setIsComplete(true);
++  };
++
++  if (isComplete) {
++    return (
++      <div className={`mt-3 p-3 rounded font-medium text-center ${
++        message?.includes('successful')
++          ? "bg-green-100 text-green-800 border border-green-400"
++          : message?.includes('processing')
++            ? "bg-blue-100 text-blue-800 border border-blue-400"
++            : message?.includes('declined')
++              ? "bg-yellow-100 text-yellow-800 border border-yellow-400"
++              : "bg-red-100 text-red-800 border border-red-400"
++      }`}>
++        {message}
++        {message && message.includes('successful') && (
++          <div>
++            <a href="/dashboard" className="font-bold underline ml-2">Go to dashboard</a>
++          </div>
++        )}
+       </div>
+-    </div>
++    );
++  }
++
++  return (
++    <form onSubmit={handleSubmit} className="space-y-2 mt-2">
++      {useMock && (
++        <div className="mb-3">
++          <label htmlFor="mockType" className="block mb-1 font-semibold">Simulate Stripe outcome:</label>
++          <select
++            id="mockType"
++            className="p-2 rounded border"
++            value={mockType}
++            onChange={e => setMockType(e.target.value)}
++            disabled={isLoading}
++          >
++            <option value="success">Success</option>
++            <option value="card_error">Card Error</option>
++            <option value="processing">Processing</option>
++            <option value="failure">Generic Failure</option>
++          </select>
++        </div>
++      )}
++      {useMock ? (
++        <div className="mb-4 border p-4 rounded bg-gray-50 text-gray-700">
++          <label className="block font-semibold mb-2 text-sm text-gray-600">Stripe PaymentElement (Preview)</label>
++          <div className="space-y-3">
++            <div>
++              <input
++                type="text"
++                className="w-full px-3 py-2 border border-gray-300 rounded bg-gray-100 text-gray-700"
++                placeholder="Card Number"
++                disabled
++                readOnly
++              />
++            </div>
++            <div className="flex space-x-2">
++              <input
++                type="text"
++                className="w-1/2 px-3 py-2 border border-gray-300 rounded bg-gray-100 text-gray-700"
++                placeholder="MM/YY"
++                disabled
++                readOnly
++              />
++              <input
++                type="text"
++                className="w-1/2 px-3 py-2 border border-gray-300 rounded bg-gray-100 text-gray-700"
++                placeholder="CVC"
++                disabled
++                readOnly
++              />
++            </div>
++            <input
++              type="text"
++              className="w-full px-3 py-2 border border-gray-300 rounded bg-gray-100 text-gray-700"
++              placeholder="ZIP / Postal"
++              disabled
++              readOnly
++            />
++            <div className="mt-2 text-xs text-gray-400">This is a preview of Stripe’s embedded payment form.</div>
++          </div>
++        </div>
++      ) : (
++        <PaymentElement />
++      )}
++      <Button
++        type="submit"
++        disabled={isLoading || (!useMock && !stripe)}
++        className="
++          w-full
++          bg-blue-600
++          hover:bg-blue-700
++          text-white
++          font-bold
++          py-3
++          rounded-lg
++          shadow-lg
++          transition
++          duration-200
++          disabled:bg-blue-300
++          disabled:text-gray-100
++        "
++      >
++        {isLoading ? "Processing..." : "Pay & Replenish Balance"}
++      </Button>
++    </form>
+   );
+-};
++}; // CLOSES PaymentForm
+ 
++const stripeContent = {
++  title: "Replenish Your Phone Friday Balance",
++  description: "Add funds to your Phone Friday account for your chosen plan: Individual, Small Business, or Medium Business. All transactions use secure Stripe payments.",
++  offers: [
++    "PCI-compliant payments, secure card storage.",
++    "Fast replenishment – balance credited instantly upon success.",
++    "Major credit/debit cards supported.",
++    "Transparent pricing per your selected plan.",
++    "Automatic receipts for your records."
++  ],
++  support: [
++    "Questions? Email billing@phonefriday.com.",
++    "Call us at 425-585-2121 (billing extension) during business hours.",
++    "All transactions shown in your user dashboard."
++  ]
++};
+ 
+-const AffiliateProgramSection: React.FC = () => (
+-    <section className="mt-12 p-8 bg-gray-50 dark:bg-gray-800 rounded-xl shadow-lg border border-yellow-300">
+-        <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-4">Want to get your Phone Friday business number for free?</h2>
+-        <p className="text-lg text-gray-700 dark:text-gray-300">
+-            You can invite others to sign-up with Phone Friday. Whenever one of your friends or business associates signs up (after clicking a link that you send them, or a button on your social media page), you will earn **$4.00 credit** toward your Phone Friday account. If you invite just 3 new customers each month, that could more than pay for an Individual or Small Business account, or partially pay for a larger account. Find more details by reading about our <Link href="/affiliate" className="text-blue-600 hover:text-blue-500 font-semibold underline">Affiliate Program</Link>.
+-        </p>
+-    </section>
+-);
++const ProcessStripePaymentPage = () => {
++  const [selectedPlan, setSelectedPlan] = useState(pricingOptions[0]);
++  const [clientSecret, setClientSecret] = useState(null);
++  const [stripeError, setStripeError] = useState(null);
+ 
++  useEffect(() => {
++    const fetchClientSecret = async () => {
++      const clientId = getClientId();
++      let data;
++      if (useMockStripe) {
++        data = await mockCreatePaymentIntent({
++          amount: selectedPlan.amount,
++          client_reference: clientId,
++          plan: selectedPlan.label
++        });
++      } else {
++        const res = await fetch('/api/create-payment-intent', {
++          method: 'POST',
++          headers: { 'Content-Type': 'application/json' },
++          body: JSON.stringify({
++            amount: selectedPlan.amount,
++            client_reference: clientId,
++            plan: selectedPlan.label
++          })
++        });
++        data = await res.json();
++      }
++      if (data.clientSecret) setClientSecret(data.clientSecret);
++      else setStripeError(data.error || 'Failed to create payment intent.');
++    };
++    fetchClientSecret();
++  }, [selectedPlan]);
+ 
+-export default function PricingPage() {
+   return (
+     <div className="min-h-screen bg-white dark:bg-gray-900">
+-      
+       <Header />
+-
+-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+-        
+-        {/* Intro Text */}
+-        <div className="text-center mb-10">
+-          <h1 className="text-4xl font-extrabold text-gray-900 dark:text-white mb-4">
+-            Our Flexible Pricing Plans
+-          </h1>
+-          <p className="text-lg text-gray-600 dark:text-gray-400 max-w-3xl mx-auto">
+-            Your Business Number from Phone Friday may be for an Individual, or you might have a larger company with several employees and/or departments using a single Business Number. In this latter case, you'll want to set up a **Phone Tree** to easily route your customers to the correct department or individual. These concepts are illustrated with the following examples.
+-          </p>
+-        </div>
+-
+-        {/* Pricing Tiers */}
+-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+-          {pricingPlans.map((plan, index) => (
+-            <PricingCard key={index} {...plan} />
+-          ))}
++      <main className="max-w-7xl mx-auto py-12 px-4 sm:px-6 lg:px-8">
++        <div className="flex flex-col lg:flex-row gap-12">
++          {/* Information Column (Left) */}
++          <div className="lg:w-1/2">
++            <h1 className="text-3xl font-extrabold text-gray-900 dark:text-white mb-6 border-l-4 border-yellow-500 pl-3">
++              {stripeContent.title}
++            </h1>
++            <p className="text-gray-700 dark:text-gray-300 mb-8 leading-relaxed">
++              {stripeContent.description}
++            </p>
++            <h2 className="text-2xl font-semibold text-blue-600 dark:text-blue-400 mb-4">Plan Pricing:</h2>
++            <ul className="list-disc list-inside space-y-2 text-gray-700 dark:text-gray-300 mb-8 pl-4">
++              {pricingOptions.map((p, idx) => (
++                <li key={p.label} className="flex items-start">
++                  <InformationCircleIcon className="w-5 h-5 text-yellow-500 mr-2 mt-1 flex-shrink-0" />
++                  <span>
++                    <span className="font-bold">{p.label}</span>: {p.description}
++                  </span>
++                </li>
++              ))}
++            </ul>
++            <h2 className="text-2xl font-semibold text-blue-600 dark:text-blue-400 mb-4">Stripe Benefits & Support:</h2>
++            <ul className="list-disc list-inside space-y-2 text-gray-700 dark:text-gray-300 mb-8 pl-4">
++              {stripeContent.offers.map((s, idx) => (
++                <li key={idx}>{s}</li>
++              ))}
++            </ul>
++            <ul className="list-disc list-inside space-y-2 text-gray-700 dark:text-gray-300 pl-4">
++              {stripeContent.support.map((item, idx) => (
++                <li key={idx}>{item}</li>
++              ))}
++            </ul>
++          </div>
++          {/* Payment Column (Right) */}
++          <div className="lg:w-1/2">
++            <div className="bg-gray-50 dark:bg-gray-800 p-8 rounded-xl shadow-2xl border border-blue-200 dark:border-blue-900 sticky top-10">
++              <h2 className="text-3xl font-extrabold text-gray-900 dark:text-white mb-6">Payment Form</h2>
++              {/* Plan selector */}
++              <div className="mb-4">
++                <label className="block mb-2 font-semibold text-gray-700 dark:text-gray-300">Pick your plan:</label>
++                <select
++                  value={selectedPlan.label}
++                  onChange={e => setSelectedPlan(pricingOptions.find(p => p.label === e.target.value))}
++                  className="w-full p-2 rounded border"
++                  disabled={clientSecret === null}
++                >
++                  {pricingOptions.map(opt => (
++                    <option key={opt.label} value={opt.label}>{opt.label} — {opt.description}</option>
++                  ))}
++                </select>
++                <div className="mt-2 text-gray-500 dark:text-gray-400">{selectedPlan.description}</div>
++              </div>
++              {stripeError && (
++                <div className="mb-3 bg-red-100 border border-red-400 text-red-700 p-2 rounded">{stripeError}</div>
++              )}
++              {clientSecret && (
++                <Elements stripe={stripePromise} options={{ clientSecret }}>
++                  <PaymentForm useMock={useMockStripe} />
++                </Elements>
++              )}
++            </div>
++          </div>
+         </div>
+-
+-        {/* Affiliate Program Callout */}
+-        <AffiliateProgramSection />
+-
+       </main>
+-
+-      {/* Footer Placeholder (Red bar at bottom) */}
+-      <footer className="w-full h-2 bg-red-600 mt-12"></footer>
+-      
+     </div>
+   );
+-}
++};
++
++export default ProcessStripePaymentPage;
+\ No newline at end of file
+diff --git a/pages/processstripepayment.tsx b/pages/processstripepayment.tsx
+new file mode 100644
+index 0000000..3bed50e
+--- /dev/null
++++ b/pages/processstripepayment.tsx
+@@ -0,0 +1,251 @@
++import React, { useState, useEffect } from 'react';
++import { loadStripe } from '@stripe/stripe-js';
++import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-stripe-js';
++import Header from '@/components/Header';
++import Button from '@/components/Button';
++import { InformationCircleIcon } from '@heroicons/react/24/solid';
++
++const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || 'pk_test_YOUR_TEST_KEY');
++const useMockStripe = process.env.NODE_ENV !== 'production';
++
++function getClientId() {
++  try {
++    if (typeof document !== 'undefined') {
++      const match = document.cookie.match(/(?:^|; )clientId=([^;]*)/);
++      return match ? decodeURIComponent(match[1]) : '123';
++    }
++    return '123';
++  } catch {
++    return '123';
++  }
++}
++
++async function mockCreatePaymentIntent({ amount, client_reference }) {
++  await new Promise(resolve => setTimeout(resolve, 700));
++  return { clientSecret: 'pi_mock1234_secret_mockabc123' };
++}
++
++const PaymentForm = ({ useMock }) => {
++  const stripe = useStripe();
++  const elements = useElements();
++  const [message, setMessage] = useState(null);
++  const [isLoading, setIsLoading] = useState(false);
++  const [mockType, setMockType] = useState('success');
++
++  const handleSubmit = async (e) => {
++    e.preventDefault();
++    setMessage(null);
++    setIsLoading(true);
++
++    if (useMock) {
++      setTimeout(() => {
++        setIsLoading(false);
++        if (mockType === 'success') setMessage('Payment successful! Balance replenished.');
++        else if (mockType === 'card_error') setMessage('Card was declined. Please use another.');
++        else if (mockType === 'processing') setMessage('Payment is processing, you’ll be notified soon.');
++        else setMessage('Payment failed. Try again later.');
++      }, 900);
++      return;
++    }
++
++    if (!stripe || !elements) {
++      setMessage('Stripe is not ready.');
++      setIsLoading(false);
++      return;
++    }
++    const { error, paymentIntent } = await stripe.confirmPayment({
++      elements,
++      confirmParams: {},
++      redirect: 'if_required',
++    });
++    if (error) setMessage(error.message || 'Payment failed.');
++    else if (paymentIntent?.status === 'succeeded') setMessage('Payment successful! Balance replenished.');
++    else setMessage('Payment could not be confirmed. Please try again.');
++    setIsLoading(false);
++  };
++
++  return (
++    <form onSubmit={handleSubmit} className="space-y-2 mt-2">
++      {useMock && (
++        <div className="mb-3">
++          <label htmlFor="mockType" className="block mb-1 font-semibold">Simulate Stripe outcome:</label>
++          <select
++            id="mockType"
++            className="p-2 rounded border"
++            value={mockType}
++            onChange={e => setMockType(e.target.value)}
++            disabled={isLoading}
++          >
++            <option value="success">Success</option>
++            <option value="card_error">Card Error</option>
++            <option value="processing">Processing</option>
++            <option value="failure">Generic Failure</option>
++          </select>
++        </div>
++      )}
++      {useMock ? (
++        <div className="mb-4 border p-4 rounded bg-gray-50 text-gray-700">
++          <label className="block font-semibold mb-2 text-sm text-gray-600">Stripe PaymentElement (Preview)</label>
++          <div className="space-y-3">
++            <div>
++              <input
++                type="text"
++                className="w-full px-3 py-2 border border-gray-300 rounded bg-gray-100 text-gray-700"
++                placeholder="Card Number"
++                disabled
++                readOnly
++              />
++            </div>
++            <div className="flex space-x-2">
++              <input
++                type="text"
++                className="w-1/2 px-3 py-2 border border-gray-300 rounded bg-gray-100 text-gray-700"
++                placeholder="MM/YY"
++                disabled
++                readOnly
++              />
++              <input
++                type="text"
++                className="w-1/2 px-3 py-2 border border-gray-300 rounded bg-gray-100 text-gray-700"
++                placeholder="CVC"
++                disabled
++                readOnly
++              />
++            </div>
++            <input
++              type="text"
++              className="w-full px-3 py-2 border border-gray-300 rounded bg-gray-100 text-gray-700"
++              placeholder="ZIP / Postal"
++              disabled
++              readOnly
++            />
++            <div className="mt-2 text-xs text-gray-400">This is a preview of Stripe’s embedded payment form.</div>
++          </div>
++        </div>
++      ) : (
++        <PaymentElement />
++      )}
++      <Button
++        type="submit"
++        disabled={isLoading || (!useMock && !stripe)}
++      >
++        {isLoading ? "Processing..." : "Pay & Replenish Balance"}
++      </Button>
++      {message && (
++        <div className={`mt-3 p-3 rounded font-medium ${
++          message.includes('successful')
++            ? "bg-green-100 text-green-800 border border-green-400"
++            : message.includes('processing')
++              ? "bg-blue-100 text-blue-800 border border-blue-400"
++              : message.includes('declined')
++                ? "bg-yellow-100 text-yellow-800 border border-yellow-400"
++                : "bg-red-100 text-red-800 border border-red-400"
++        }`}>
++          {message}
++          {message.includes('successful') && (
++            <div>
++              <a href="/dashboard" className="font-bold underline ml-2">Go to dashboard</a>
++            </div>
++          )}
++        </div>
++      )}
++    </form>
++  );
++}; // <-- CLOSING BLOCK FOR PaymentForm
++
++const stripeContent = {
++  title: "Replenish Your Phone Friday Balance",
++  description: "Use the secure payment form to add funds to your Phone Friday account. We use Stripe for hassle-free and secure processing. Whether you're an individual, small business, or managing multiple lines, topping up takes just a minute.",
++  offers: [
++    "PCI-compliant payments and secure card storage.",
++    "Fast replenishment – usually available instantly upon success.",
++    "All major credit/debit cards supported.",
++    "View updated balance anytime in your dashboard.",
++    "Clear errors with retry guidance for failed payments.",
++    "Automatic receipts for your records."
++  ],
++  support: [
++    "Email billing@phonefriday.com for payment questions.",
++    "Call us at 425-585-2121 (billing extension) during business hours.",
++    "Dedicated Stripe transaction support if your payment fails.",
++    "All transactions listed in your user dashboard."
++  ]
++};
++
++const ProcessStripePaymentPage = () => {
++  const [clientSecret, setClientSecret] = useState(null);
++  const [stripeError, setStripeError] = useState(null);
++
++  useEffect(() => {
++    const fetchClientSecret = async () => {
++      const clientId = getClientId();
++      let data;
++      if (useMockStripe) {
++        data = await mockCreatePaymentIntent({ amount: 1000, client_reference: clientId });
++      } else {
++        const res = await fetch('/api/create-payment-intent', {
++          method: 'POST',
++          headers: { 'Content-Type': 'application/json' },
++          body: JSON.stringify({ amount: 1000, client_reference: clientId })
++        });
++        data = await res.json();
++      }
++      if (data.clientSecret) setClientSecret(data.clientSecret);
++      else setStripeError(data.error || 'Failed to create payment intent.');
++    };
++    fetchClientSecret();
++  }, []);
++
++  return (
++    <div className="min-h-screen bg-white dark:bg-gray-900">
++      <Header />
++      <main className="max-w-7xl mx-auto py-12 px-4 sm:px-6 lg:px-8">
++        <div className="flex flex-col lg:flex-row gap-12">
++          {/* Information Column (Left) */}
++          <div className="lg:w-1/2">
++            <h1 className="text-3xl font-extrabold text-gray-900 dark:text-white mb-6 border-l-4 border-yellow-500 pl-3">
++              {stripeContent.title}
++            </h1>
++            <p className="text-gray-700 dark:text-gray-300 mb-8 leading-relaxed">
++              {stripeContent.description}
++            </p>
++            <h2 className="text-2xl font-semibold text-blue-600 dark:text-blue-400 mb-4">Why Stripe?</h2>
++            <ul className="list-disc list-inside space-y-2 text-gray-700 dark:text-gray-300 mb-8 pl-4">
++              {stripeContent.offers.map((item, idx) => (
++                <li key={idx} className="flex items-start">
++                  <InformationCircleIcon className="w-5 h-5 text-yellow-500 mr-2 mt-1 flex-shrink-0" />
++                  <span>{item}</span>
++                </li>
++              ))}
++            </ul>
++            <h2 className="text-2xl font-semibold text-blue-600 dark:text-blue-400 mb-4">Payment & Support:</h2>
++            <ul className="list-disc list-inside space-y-2 text-gray-700 dark:text-gray-300 mb-8 pl-4">
++              {stripeContent.support.map((item, idx) => (
++                <li key={idx}>{item}</li>
++              ))}
++            </ul>
++          </div>
++          {/* Payment Column (Right) */}
++          <div className="lg:w-1/2">
++            <div className="bg-gray-50 dark:bg-gray-800 p-8 rounded-xl shadow-2xl border border-blue-200 dark:border-blue-900 sticky top-10">
++              <h2 className="text-3xl font-extrabold text-gray-900 dark:text-white mb-6">Payment Form</h2>
++              <p className="text-gray-700 dark:text-gray-300 mb-6">
++                Please fill out the form below to top up your balance securely using Stripe.
++              </p>
++              {stripeError && (
++                <div className="mb-3 bg-red-100 border border-red-400 text-red-700 p-2 rounded">{stripeError}</div>
++              )}
++              {clientSecret && (
++                <Elements stripe={stripePromise} options={{ clientSecret }}>
++                  <PaymentForm useMock={useMockStripe} />
++                </Elements>
++              )}
++            </div>
++          </div>
++        </div>
++      </main>
++    </div>
++  );
++};
++
++export default ProcessStripePaymentPage;
+\ No newline at end of file
+```
+
