@@ -12,7 +12,7 @@ const navItems = [
   { name: 'Request Info', href: '/requestinfo' }, // New page link
   { name: 'Pricing', href: '/pricing' },
   { name: 'Affiliate Program', href: '/affiliate' },
-  { name: 'Customer Service', href: '/customer-service' }, 
+  { name: 'Stripe', href: '/processstripepayment' }, 
 ];
 
 /**

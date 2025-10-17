@@ -1,125 +1,306 @@
-// pages/pricing.tsx
-import React from 'react';
-import Link from 'next/link';
-import Header from '@/components/Header'; // Assuming Header component is available
-import Button from '@/components/Button'; // Assuming Button component is available
+import React, { useState, useEffect } from 'react';
+import { loadStripe } from '@stripe/stripe-js';
+import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-stripe-js';
+import Header from '@/components/Header';
+import Button from '@/components/Button';
+import { InformationCircleIcon } from '@heroicons/react/24/solid';
 
-// Data structure for a pricing plan
-interface Plan {
-  title: string;
-  pricePerMonth: string;
-  description: string;
-  subText: string;
-  details: string; // The text describing the structure (e.g., "A business is represented as a tree...")
-  isBusinessPlan: boolean;
-}
+const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || 'pk_test_YOUR_TEST_KEY');
+const useMockStripe = process.env.NODE_ENV !== 'production';
 
-// Data for the three main plans
-const pricingPlans: Plan[] = [
-  {
-    title: 'Individual Plan',
-    pricePerMonth: '$10.00/month',
-    description: 'for an individual account',
-    subText: '(plus 2¢ per minute)',
-    details: 'An individual account is for very small businesses (or even private individuals), such as a contractor who may use their cell phone for both business and personal purposes.',
-    isBusinessPlan: false,
-  },
-  {
-    title: 'Small Business Plan',
-    pricePerMonth: '$50.00/month',
-    description: 'for a small business account',
-    subText: '(plus 2¢ per minute)',
-    details: 'A Small business account allows multiple employees to be reached behind a single business telephone number. The caller is prompted to enter the extension of the person with whom they wish to speak. A small business is represented as a tree with a single "branch" at the top, and a "leaf" for each person in the phone tree.',
-    isBusinessPlan: true,
-  },
-  {
-    title: 'Medium Business Plan',
-    pricePerMonth: '$100.00/month for each branch',
-    description: 'for a medium company account',
-    subText: '(plus 2¢ per minute)',
-    details: 'A Medium business account allows larger companies (e.g., companies that may have one or more levels of departments) to represent their whole company in a phone tree. A medium business is represented as a tree with a single "branch" at the top, additional branches to represent departments, and a "leaf" for each person in the phone tree.',
-    isBusinessPlan: true,
-  },
+const pricingOptions = [
+  { label: 'Individual Plan', amount: 1000, description: '$10.00/month (plus 2¢ per minute)' },
+  { label: 'Small Business Plan', amount: 5000, description: '$50.00/month (plus 2¢ per minute)' },
+  { label: 'Medium Business Plan', amount: 10000, description: '$100.00/month/branch (plus 2¢ per minute)' },
 ];
 
-// Component to render a single pricing card
-const PricingCard: React.FC<Plan> = ({ title, pricePerMonth, description, subText, details, isBusinessPlan }) => {
+function getClientId() {
+  try {
+    if (typeof document !== 'undefined') {
+      const match = document.cookie.match(/(?:^|; )clientId=([^;]*)/);
+      return match ? decodeURIComponent(match[1]) : '123';
+    }
+    return '123';
+  } catch {
+    return '123';
+  }
+}
+
+async function mockCreatePaymentIntent({ amount, client_reference, plan }) {
+  await new Promise(resolve => setTimeout(resolve, 700));
+  // Stripe PaymentElement expects a clientSecret of this format, even when mocking
+  return { clientSecret: 'pi_1234567890_secret_abcdefg' };
+}
+
+const PaymentForm = ({ useMock }) => {
+  const stripe = useStripe();
+  const elements = useElements();
+  const [message, setMessage] = useState(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [mockType, setMockType] = useState('success');
+  const [isComplete, setIsComplete] = useState(false);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setMessage(null);
+    setIsLoading(true);
+
+    if (useMock) {
+      setTimeout(() => {
+        setIsLoading(false);
+        if (mockType === 'success') setMessage('Payment successful! Balance replenished.');
+        else if (mockType === 'card_error') setMessage('Card was declined. Please use another.');
+        else if (mockType === 'processing') setMessage('Payment is processing, you’ll be notified soon.');
+        else setMessage('Payment failed. Try again later.');
+        setIsComplete(true);
+      }, 900);
+      return;
+    }
+
+    if (!stripe || !elements) {
+      setMessage('Stripe is not ready.');
+      setIsLoading(false);
+      setIsComplete(true);
+      return;
+    }
+    const { error, paymentIntent } = await stripe.confirmPayment({
+      elements,
+      confirmParams: {},
+      redirect: 'if_required',
+    });
+
+    if (error) setMessage(error.message || 'Payment failed.');
+    else if (paymentIntent?.status === 'succeeded') setMessage('Payment successful! Balance replenished.');
+    else setMessage('Payment could not be confirmed. Please try again.');
+    setIsLoading(false);
+    setIsComplete(true);
+  };
+
+  if (isComplete) {
+    return (
+      <div className={`mt-3 p-3 rounded font-medium text-center ${
+        message?.includes('successful')
+          ? "bg-green-100 text-green-800 border border-green-400"
+          : message?.includes('processing')
+            ? "bg-blue-100 text-blue-800 border border-blue-400"
+            : message?.includes('declined')
+              ? "bg-yellow-100 text-yellow-800 border border-yellow-400"
+              : "bg-red-100 text-red-800 border border-red-400"
+      }`}>
+        {message}
+        {message && message.includes('successful') && (
+          <div>
+            <a href="/dashboard" className="font-bold underline ml-2">Go to dashboard</a>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
-    <div className="flex flex-col bg-white dark:bg-gray-800 rounded-lg shadow-xl border border-gray-200 dark:border-gray-700 h-full transform transition duration-300 hover:shadow-2xl hover:scale-[1.02]">
-      
-      {/* Header and Price */}
-      <div className="p-6 border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-700 rounded-t-lg">
-        <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-1">{title}</h3>
-        <p className="text-3xl font-extrabold text-blue-600 dark:text-blue-400 leading-tight">{pricePerMonth}</p>
-        <p className="text-sm text-gray-500 dark:text-gray-400">{subText}</p>
-      </div>
-
-      {/* Body Content */}
-      <div className="p-6 flex-grow">
-        <p className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-4">{details}</p>
-
-        {/* Pricing Summary */}
-        <div className="mt-4 p-3 bg-blue-50 border-l-4 border-blue-400 rounded-md text-sm text-gray-800">
-            Pricing for {title} is **{pricePerMonth}** {isBusinessPlan ? 'for each branch' : ''}, plus approximately **2¢/minute** for calls processed by Phone Friday.
+    <form onSubmit={handleSubmit} className="space-y-2 mt-2">
+      {useMock && (
+        <div className="mb-3">
+          <label htmlFor="mockType" className="block mb-1 font-semibold">Simulate Stripe outcome:</label>
+          <select
+            id="mockType"
+            className="p-2 rounded border"
+            value={mockType}
+            onChange={e => setMockType(e.target.value)}
+            disabled={isLoading}
+          >
+            <option value="success">Success</option>
+            <option value="card_error">Card Error</option>
+            <option value="processing">Processing</option>
+            <option value="failure">Generic Failure</option>
+          </select>
         </div>
-      </div>
+      )}
+      {useMock ? (
+        <div className="mb-4 border p-4 rounded bg-gray-50 text-gray-700">
+          <label className="block font-semibold mb-2 text-sm text-gray-600">Stripe PaymentElement (Preview)</label>
+          <div className="space-y-3">
+            <div>
+              <input
+                type="text"
+                className="w-full px-3 py-2 border border-gray-300 rounded bg-gray-100 text-gray-700"
+                placeholder="Card Number"
+                disabled
+                readOnly
+              />
+            </div>
+            <div className="flex space-x-2">
+              <input
+                type="text"
+                className="w-1/2 px-3 py-2 border border-gray-300 rounded bg-gray-100 text-gray-700"
+                placeholder="MM/YY"
+                disabled
+                readOnly
+              />
+              <input
+                type="text"
+                className="w-1/2 px-3 py-2 border border-gray-300 rounded bg-gray-100 text-gray-700"
+                placeholder="CVC"
+                disabled
+                readOnly
+              />
+            </div>
+            <input
+              type="text"
+              className="w-full px-3 py-2 border border-gray-300 rounded bg-gray-100 text-gray-700"
+              placeholder="ZIP / Postal"
+              disabled
+              readOnly
+            />
+            <div className="mt-2 text-xs text-gray-400">This is a preview of Stripe’s embedded payment form.</div>
+          </div>
+        </div>
+      ) : (
+        <PaymentElement />
+      )}
+      <Button
+        type="submit"
+        disabled={isLoading || (!useMock && !stripe)}
+        className="
+          w-full
+          bg-blue-600
+          hover:bg-blue-700
+          text-white
+          font-bold
+          py-3
+          rounded-lg
+          shadow-lg
+          transition
+          duration-200
+          disabled:bg-blue-300
+          disabled:text-gray-100
+        "
+      >
+        {isLoading ? "Processing..." : "Pay & Replenish Balance"}
+      </Button>
+    </form>
+  );
+}; // CLOSES PaymentForm
 
-      {/* Footer and CTA */}
-      <div className="p-6 pt-0">
-        <Link href="/signup" passHref>
-          <Button className="w-full bg-yellow-500 hover:bg-yellow-600 text-gray-900 font-bold py-3 rounded-lg shadow-lg transition duration-200">
-            Sign Up Now
-          </Button>
-        </Link>
-      </div>
+const stripeContent = {
+  title: "Replenish Your Phone Friday Balance",
+  description: "Add funds to your Phone Friday account for your chosen plan: Individual, Small Business, or Medium Business. All transactions use secure Stripe payments.",
+  offers: [
+    "PCI-compliant payments, secure card storage.",
+    "Fast replenishment – balance credited instantly upon success.",
+    "Major credit/debit cards supported.",
+    "Transparent pricing per your selected plan.",
+    "Automatic receipts for your records."
+  ],
+  support: [
+    "Questions? Email billing@phonefriday.com.",
+    "Call us at 425-585-2121 (billing extension) during business hours.",
+    "All transactions shown in your user dashboard."
+  ]
+};
+
+const ProcessStripePaymentPage = () => {
+  const [selectedPlan, setSelectedPlan] = useState(pricingOptions[0]);
+  const [clientSecret, setClientSecret] = useState(null);
+  const [stripeError, setStripeError] = useState(null);
+
+  useEffect(() => {
+    const fetchClientSecret = async () => {
+      const clientId = getClientId();
+      let data;
+      if (useMockStripe) {
+        data = await mockCreatePaymentIntent({
+          amount: selectedPlan.amount,
+          client_reference: clientId,
+          plan: selectedPlan.label
+        });
+      } else {
+        const res = await fetch('/api/create-payment-intent', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            amount: selectedPlan.amount,
+            client_reference: clientId,
+            plan: selectedPlan.label
+          })
+        });
+        data = await res.json();
+      }
+      if (data.clientSecret) setClientSecret(data.clientSecret);
+      else setStripeError(data.error || 'Failed to create payment intent.');
+    };
+    fetchClientSecret();
+  }, [selectedPlan]);
+
+  return (
+    <div className="min-h-screen bg-white dark:bg-gray-900">
+      <Header />
+      <main className="max-w-7xl mx-auto py-12 px-4 sm:px-6 lg:px-8">
+        <div className="flex flex-col lg:flex-row gap-12">
+          {/* Information Column (Left) */}
+          <div className="lg:w-1/2">
+            <h1 className="text-3xl font-extrabold text-gray-900 dark:text-white mb-6 border-l-4 border-yellow-500 pl-3">
+              {stripeContent.title}
+            </h1>
+            <p className="text-gray-700 dark:text-gray-300 mb-8 leading-relaxed">
+              {stripeContent.description}
+            </p>
+            <h2 className="text-2xl font-semibold text-blue-600 dark:text-blue-400 mb-4">Plan Pricing:</h2>
+            <ul className="list-disc list-inside space-y-2 text-gray-700 dark:text-gray-300 mb-8 pl-4">
+              {pricingOptions.map((p, idx) => (
+                <li key={p.label} className="flex items-start">
+                  <InformationCircleIcon className="w-5 h-5 text-yellow-500 mr-2 mt-1 flex-shrink-0" />
+                  <span>
+                    <span className="font-bold">{p.label}</span>: {p.description}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <h2 className="text-2xl font-semibold text-blue-600 dark:text-blue-400 mb-4">Stripe Benefits & Support:</h2>
+            <ul className="list-disc list-inside space-y-2 text-gray-700 dark:text-gray-300 mb-8 pl-4">
+              {stripeContent.offers.map((s, idx) => (
+                <li key={idx}>{s}</li>
+              ))}
+            </ul>
+            <ul className="list-disc list-inside space-y-2 text-gray-700 dark:text-gray-300 pl-4">
+              {stripeContent.support.map((item, idx) => (
+                <li key={idx}>{item}</li>
+              ))}
+            </ul>
+          </div>
+          {/* Payment Column (Right) */}
+          <div className="lg:w-1/2">
+            <div className="bg-gray-50 dark:bg-gray-800 p-8 rounded-xl shadow-2xl border border-blue-200 dark:border-blue-900 sticky top-10">
+              <h2 className="text-3xl font-extrabold text-gray-900 dark:text-white mb-6">Payment Form</h2>
+              {/* Plan selector */}
+              <div className="mb-4">
+                <label className="block mb-2 font-semibold text-gray-700 dark:text-gray-300">Pick your plan:</label>
+                <select
+                  value={selectedPlan.label}
+                  onChange={e => setSelectedPlan(pricingOptions.find(p => p.label === e.target.value))}
+                  className="w-full p-2 rounded border"
+                  disabled={clientSecret === null}
+                >
+                  {pricingOptions.map(opt => (
+                    <option key={opt.label} value={opt.label}>{opt.label} — {opt.description}</option>
+                  ))}
+                </select>
+                <div className="mt-2 text-gray-500 dark:text-gray-400">{selectedPlan.description}</div>
+              </div>
+              {stripeError && (
+                <div className="mb-3 bg-red-100 border border-red-400 text-red-700 p-2 rounded">{stripeError}</div>
+              )}
+              {clientSecret && (
+                <Elements stripe={stripePromise} options={{ clientSecret }}>
+                  <PaymentForm useMock={useMockStripe} />
+                </Elements>
+              )}
+            </div>
+          </div>
+        </div>
+      </main>
     </div>
   );
 };
 
-
-const AffiliateProgramSection: React.FC = () => (
-    <section className="mt-12 p-8 bg-gray-50 dark:bg-gray-800 rounded-xl shadow-lg border border-yellow-300">
-        <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-4">Want to get your Phone Friday business number for free?</h2>
-        <p className="text-lg text-gray-700 dark:text-gray-300">
-            You can invite others to sign-up with Phone Friday. Whenever one of your friends or business associates signs up (after clicking a link that you send them, or a button on your social media page), you will earn **$4.00 credit** toward your Phone Friday account. If you invite just 3 new customers each month, that could more than pay for an Individual or Small Business account, or partially pay for a larger account. Find more details by reading about our <Link href="/affiliate" className="text-blue-600 hover:text-blue-500 font-semibold underline">Affiliate Program</Link>.
-        </p>
-    </section>
-);
-
-
-export default function PricingPage() {
-  return (
-    <div className="min-h-screen bg-white dark:bg-gray-900">
-      
-      <Header />
-
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        
-        {/* Intro Text */}
-        <div className="text-center mb-10">
-          <h1 className="text-4xl font-extrabold text-gray-900 dark:text-white mb-4">
-            Our Flexible Pricing Plans
-          </h1>
-          <p className="text-lg text-gray-600 dark:text-gray-400 max-w-3xl mx-auto">
-            Your Business Number from Phone Friday may be for an Individual, or you might have a larger company with several employees and/or departments using a single Business Number. In this latter case, you'll want to set up a **Phone Tree** to easily route your customers to the correct department or individual. These concepts are illustrated with the following examples.
-          </p>
-        </div>
-
-        {/* Pricing Tiers */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          {pricingPlans.map((plan, index) => (
-            <PricingCard key={index} {...plan} />
-          ))}
-        </div>
-
-        {/* Affiliate Program Callout */}
-        <AffiliateProgramSection />
-
-      </main>
-
-      {/* Footer Placeholder (Red bar at bottom) */}
-      <footer className="w-full h-2 bg-red-600 mt-12"></footer>
-      
-    </div>
-  );
-}
+export default ProcessStripePaymentPage;
